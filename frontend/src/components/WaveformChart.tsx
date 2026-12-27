@@ -1,0 +1,371 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Loader2, SlidersHorizontal } from "lucide-react";
+import {
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Scatter,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type { ECGAnalysis, ReprocessOptions } from "../types/biosignal";
+import { InfoTip } from "./InfoTip";
+
+interface WaveformChartProps {
+  analysis: ECGAnalysis;
+  focusTimeSec?: number | null;
+  onClearFocus?: () => void;
+  onReprocess?: (opts: ReprocessOptions) => Promise<void>;
+  reprocessing?: boolean;
+}
+
+export const WaveformChart: React.FC<WaveformChartProps> = ({
+  analysis,
+  focusTimeSec,
+  onClearFocus,
+  onReprocess,
+  reprocessing = false,
+}) => {
+  const { waveforms, rpeaks, metadata, preprocessing } = analysis;
+  const maxDur = metadata.duration_s || 10;
+  const defaultSpan = Math.min(8, maxDur);
+  const [span, setSpan] = useState<number>(defaultSpan);
+  const [offset, setOffset] = useState<number>(0);
+  const [showRaw, setShowRaw] = useState<boolean>(true);
+  const [showBaseline, setShowBaseline] = useState<boolean>(false);
+  const [showPeaks, setShowPeaks] = useState<boolean>(true);
+
+  // Live filter tuner state synced to current analysis
+  const [tunerLow, setTunerLow] = useState<number>(preprocessing.bandpass_low_hz);
+  const [tunerHigh, setTunerHigh] = useState<number>(preprocessing.bandpass_high_hz);
+  const [tunerAutoNotch, setTunerAutoNotch] = useState<boolean>(true);
+  const [tunerLead, setTunerLead] = useState<string>(metadata.lead_name);
+
+  useEffect(() => {
+    setTunerLow(preprocessing.bandpass_low_hz);
+    setTunerHigh(preprocessing.bandpass_high_hz);
+    setTunerLead(metadata.lead_name);
+  }, [analysis.id, preprocessing.bandpass_low_hz, preprocessing.bandpass_high_hz, metadata.lead_name]);
+
+  // Jump & zoom when user clicks a beat from the Beat Annotation Table
+  useEffect(() => {
+    if (focusTimeSec === null || focusTimeSec === undefined) return;
+    const zoomSpan = Math.min(3.0, maxDur);
+    setSpan(zoomSpan);
+    const targetOffset = Math.max(0, Math.min(focusTimeSec - zoomSpan / 2, maxDur - zoomSpan));
+    setOffset(targetOffset);
+  }, [focusTimeSec, maxDur]);
+
+  const clampedOffset = Math.max(0, Math.min(offset, Math.max(0, maxDur - span)));
+  const endSec = clampedOffset + span;
+
+  const data = useMemo(() => {
+    const pts: {
+      t: number;
+      raw: number;
+      cleaned: number;
+      baseline: number;
+      rpeak: number | null;
+    }[] = [];
+
+    const rpTimes = rpeaks.times_s;
+    const rpAmps = rpeaks.amplitudes;
+    const stepTol = Math.max(0.02, span / 180);
+
+    const visiblePeaks: { t: number; v: number; used: boolean }[] = [];
+    for (let i = 0; i < rpTimes.length; i++) {
+      if (rpTimes[i] >= clampedOffset && rpTimes[i] <= endSec) {
+        visiblePeaks.push({ t: rpTimes[i], v: rpAmps[i], used: false });
+      }
+    }
+
+    for (let i = 0; i < waveforms.time_s.length; i++) {
+      const t = waveforms.time_s[i];
+      if (t < clampedOffset || t > endSec) continue;
+      let peakVal: number | null = null;
+      for (const pk of visiblePeaks) {
+        if (!pk.used && Math.abs(t - pk.t) <= stepTol) {
+          peakVal = pk.v;
+          pk.used = true;
+          break;
+        }
+      }
+      pts.push({
+        t: Number(t.toFixed(3)),
+        raw: waveforms.raw[i],
+        cleaned: waveforms.cleaned[i],
+        baseline: waveforms.baseline[i],
+        rpeak: peakVal,
+      });
+    }
+    return pts;
+  }, [waveforms, rpeaks, clampedOffset, endSec, span]);
+
+  const leads = metadata.available_columns ?? [metadata.lead_name];
+  const canTune = Boolean(onReprocess && metadata.can_reprocess !== false);
+
+  const applyTuner = async () => {
+    if (!onReprocess) return;
+    await onReprocess({
+      low_hz: tunerLow,
+      high_hz: tunerHigh,
+      auto_detect_powerline: tunerAutoNotch,
+      lead_name: tunerLead,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-sm font-semibold text-ivory">
+              ECG Waveform &amp; Detected R-Peaks
+            </h4>
+            {focusTimeSec !== null && focusTimeSec !== undefined && (
+              <button
+                type="button"
+                onClick={onClearFocus}
+                className="rounded-md border border-signal-rose/40 bg-signal-rose/10 px-2 py-0.5 font-mono text-[10px] text-signal-rose transition hover:bg-signal-rose/20"
+              >
+                Focused @ {focusTimeSec.toFixed(2)}s ×
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-steel">
+            Showing <span className="font-mono text-ivory">{clampedOffset.toFixed(1)}s</span> –{" "}
+            <span className="font-mono text-ivory">{endSec.toFixed(1)}s</span> of{" "}
+            <span className="font-mono">{maxDur.toFixed(1)}s</span> · Lead{" "}
+            <span className="font-mono text-signal-teal">{metadata.lead_name}</span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {[
+            { label: "Raw ECG", active: showRaw, toggle: () => setShowRaw((v) => !v), dot: "bg-slate-400" },
+            { label: "Baseline", active: showBaseline, toggle: () => setShowBaseline((v) => !v), dot: "bg-signal-amber" },
+            { label: "R-Peaks", active: showPeaks, toggle: () => setShowPeaks((v) => !v), dot: "bg-signal-rose" },
+          ].map((btn) => (
+            <button
+              key={btn.label}
+              type="button"
+              onClick={btn.toggle}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 transition ${
+                btn.active
+                  ? "border-slate-600 bg-obsidian-800 text-ivory"
+                  : "border-slate-800 bg-obsidian-950/60 text-steel/60 hover:text-steel"
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${btn.dot}`} />
+              {btn.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Live Filter Tuner + Multi-Lead Switcher */}
+      {canTune && (
+        <div className="grid gap-3 rounded-xl border border-slate-800/80 bg-obsidian-900/55 p-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-signal-teal lg:col-span-2 lg:pb-2">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Live Tuner
+          </div>
+
+          {leads.length > 1 && (
+            <label className="text-[10.5px] text-steel lg:col-span-2">
+              <InfoTip text="Switch between available ECG channels in this multi-lead recording." align="left">
+                <span>Lead / Channel</span>
+              </InfoTip>
+              <select
+                value={tunerLead}
+                onChange={(e) => setTunerLead(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-700 bg-obsidian-950 px-2 py-1.5 font-mono text-[11px] text-ivory focus:border-signal-teal focus:outline-none"
+              >
+                {leads.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <label className={`text-[10.5px] text-steel ${leads.length > 1 ? "lg:col-span-2" : "lg:col-span-3"}`}>
+            <div className="flex justify-between">
+              <span>High-pass</span>
+              <span className="font-mono text-ivory">{tunerLow.toFixed(1)} Hz</span>
+            </div>
+            <input
+              type="range"
+              min={0.1}
+              max={3.0}
+              step={0.1}
+              value={tunerLow}
+              onChange={(e) => setTunerLow(Number(e.target.value))}
+              className="mt-1.5 w-full"
+            />
+          </label>
+
+          <label className={`text-[10.5px] text-steel ${leads.length > 1 ? "lg:col-span-2" : "lg:col-span-3"}`}>
+            <div className="flex justify-between">
+              <span>Low-pass</span>
+              <span className="font-mono text-ivory">{tunerHigh.toFixed(0)} Hz</span>
+            </div>
+            <input
+              type="range"
+              min={15}
+              max={80}
+              step={5}
+              value={tunerHigh}
+              onChange={(e) => setTunerHigh(Number(e.target.value))}
+              className="mt-1.5 w-full"
+            />
+          </label>
+
+          <label className="flex items-center gap-2 pb-1.5 text-[11px] text-steel lg:col-span-2">
+            <input
+              type="checkbox"
+              checked={tunerAutoNotch}
+              onChange={(e) => setTunerAutoNotch(e.target.checked)}
+              className="rounded border-slate-600 accent-signal-teal"
+            />
+            <span>Auto notch</span>
+          </label>
+
+          <button
+            type="button"
+            disabled={reprocessing}
+            onClick={applyTuner}
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-signal-teal px-3 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60 lg:col-span-2 dark:text-obsidian-950"
+          >
+            {reprocessing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Apply Filters
+          </button>
+        </div>
+      )}
+
+      <div className="h-[300px] sm:h-[320px] w-full rounded-xl border border-slate-800/80 bg-obsidian-950/75 p-2 sm:p-3">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+            <CartesianGrid strokeDasharray="3 4" stroke="var(--chart-grid)" />
+            <XAxis
+              dataKey="t"
+              stroke="var(--chart-tick)"
+              tick={{ fill: "var(--chart-tick)", fontSize: 11, fontFamily: "JetBrains Mono" }}
+              tickFormatter={(v) => `${Number(v).toFixed(1)}s`}
+              minTickGap={34}
+            />
+            <YAxis
+              stroke="var(--chart-tick)"
+              tick={{ fill: "var(--chart-tick)", fontSize: 11, fontFamily: "JetBrains Mono" }}
+              width={48}
+            />
+            {focusTimeSec !== null && focusTimeSec !== undefined && (
+              <ReferenceLine
+                x={Number(focusTimeSec.toFixed(3))}
+                stroke="rgb(var(--c-rose))"
+                strokeDasharray="3 3"
+              />
+            )}
+            <Tooltip
+              labelFormatter={(l) => `t = ${Number(l).toFixed(3)} s`}
+              contentStyle={{ fontSize: 12, fontFamily: "JetBrains Mono" }}
+            />
+            {showRaw && (
+              <Line
+                type="monotone"
+                dataKey="raw"
+                name="Raw ECG"
+                stroke="#64748B"
+                strokeWidth={1.15}
+                dot={false}
+                isAnimationActive={false}
+                strokeOpacity={0.65}
+              />
+            )}
+            {showBaseline && (
+              <Line
+                type="monotone"
+                dataKey="baseline"
+                name="Baseline Est."
+                stroke="#F59E0B"
+                strokeWidth={1.4}
+                strokeDasharray="4 4"
+                dot={false}
+                isAnimationActive={false}
+              />
+            )}
+            <Line
+              type="monotone"
+              dataKey="cleaned"
+              name="Filtered ECG"
+              stroke="rgb(var(--c-teal))"
+              strokeWidth={1.8}
+              dot={false}
+              isAnimationActive={false}
+            />
+            {showPeaks && (
+              <Scatter
+                dataKey="rpeak"
+                name="R-Peak"
+                fill="rgb(var(--c-rose))"
+                isAnimationActive={false}
+              />
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+
+      {/* Time scrubber & window zoom */}
+      <div className="grid gap-4 rounded-xl border border-slate-800/70 bg-obsidian-900/50 p-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-xs text-steel">
+          <div className="flex justify-between">
+            <span>Window Start</span>
+            <span className="font-mono text-ivory">{clampedOffset.toFixed(1)} s</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0.1, maxDur - span)}
+            step={0.2}
+            value={clampedOffset}
+            onChange={(e) => setOffset(Number(e.target.value))}
+          />
+        </label>
+
+        <label className="flex flex-col gap-1 text-xs text-steel">
+          <div className="flex justify-between">
+            <span>Zoom Span</span>
+            <span className="font-mono text-ivory">{span.toFixed(1)} s</span>
+          </div>
+          <input
+            type="range"
+            min={Math.min(2, maxDur)}
+            max={maxDur}
+            step={0.5}
+            value={span}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              setSpan(next);
+              if (offset + next > maxDur) setOffset(Math.max(0, maxDur - next));
+            }}
+          />
+        </label>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {analysis.preprocessing.applied_steps.map((s) => (
+          <span
+            key={s}
+            className="rounded-md border border-slate-800 bg-obsidian-900/70 px-2 py-1 font-mono text-[10px] text-steel"
+          >
+            ✓ {s}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};

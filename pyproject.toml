@@ -1,0 +1,23 @@
+[project]
+name = "biosignal-ai"
+version = "0.1.0"
+description = "ECG Analysis Backend powered by Observer-Based Sliding DFT (OB-SDFT)"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26.0",
+    "scipy>=1.12.0",
+    "pandas>=2.2.0",
+    "neurokit2>=0.2.9",
+    "scikit-learn>=1.4.0",
+    "wfdb>=4.1.2",
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.29.0",
+    "python-multipart>=0.0.9",
+    "pydantic>=2.7.0",
+    "matplotlib>=3.8.0",
+    "reportlab>=4.1.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
