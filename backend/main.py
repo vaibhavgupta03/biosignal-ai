@@ -1,8 +1,12 @@
 """FastAPI application entrypoint for BioSignal AI backend."""
 
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+# Ensure matplotlib has a writable config/font cache on serverless platforms
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
 
 from .api import routes_analysis, routes_health, routes_reports, routes_samples, routes_sdft
 from .config import SAMPLES_DIR, settings
@@ -11,9 +15,12 @@ from .core.io.synthetic import save_sample_csvs
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Ensure built-in sample CSV files exist on startup for instant testing
-    if not any(SAMPLES_DIR.glob("*.csv")):
-        save_sample_csvs(SAMPLES_DIR)
+    # Ensure built-in sample CSV files exist on startup when filesystem is writable
+    if not os.getenv("VERCEL") and not any(SAMPLES_DIR.glob("*.csv")):
+        try:
+            save_sample_csvs(SAMPLES_DIR)
+        except OSError:
+            pass
     yield
 
 

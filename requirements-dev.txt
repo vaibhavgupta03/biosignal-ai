@@ -1,0 +1,6 @@
+# Local research, ML training & automated testing dependencies
+-r requirements.txt
+neurokit2>=0.2.9
+scikit-learn>=1.4.0,<2.0.0
+pytest>=8.1.0
+httpx>=0.27.0

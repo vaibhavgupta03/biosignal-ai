@@ -2,19 +2,25 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from pydantic import BaseModel, Field
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-SAMPLES_DIR = DATA_DIR / "samples"
+SAMPLES_DIR = BASE_DIR / "data" / "samples"
+
+# On serverless runtimes (e.g. Vercel), the project filesystem is read-only except /tmp.
+_is_serverless = bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+DATA_DIR = Path("/tmp/biosignal_data") if _is_serverless else (BASE_DIR / "data")
 REPORTS_DIR = DATA_DIR / "reports"
 RAW_SIGNALS_DIR = DATA_DIR / "raw_signals"
 DB_PATH = DATA_DIR / "biosignal_ai.sqlite3"
 
-for _dir in (DATA_DIR, SAMPLES_DIR, REPORTS_DIR, RAW_SIGNALS_DIR):
+for _dir in (DATA_DIR, REPORTS_DIR, RAW_SIGNALS_DIR):
     _dir.mkdir(parents=True, exist_ok=True)
+if not _is_serverless:
+    SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class DSPConfig(BaseModel):
