@@ -20,6 +20,7 @@ data/*.sqlite3
 data/*.sqlite3-journal
 data/raw_signals/
 data/reports/
+data/validation_cache/
 
 # Environment & secrets
 .env
