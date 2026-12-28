@@ -1,5 +1,6 @@
-import React, { useMemo } from "react";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { AlertTriangle, Check, CheckCircle2, Copy, Download } from "lucide-react";
+import { api } from "../api/client";
 import {
   Bar,
   BarChart,
@@ -21,6 +22,62 @@ interface QualityMorphologyPanelProps {
 
 export const QualityMorphologyPanel: React.FC<QualityMorphologyPanelProps> = ({ analysis }) => {
   const { sqi, noise, rpeaks } = analysis;
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyJson = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(analysis.features, null, 2));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const featureGroups = [
+    {
+      title: "Time & HRV",
+      items: [
+        ["mean_hr_bpm", "Mean HR (bpm)"],
+        ["hr_std_bpm", "HR Std (bpm)"],
+        ["mean_rr_ms", "Mean RR (ms)"],
+        ["sdnn_ms", "SDNN (ms)"],
+        ["rmssd_ms", "RMSSD (ms)"],
+        ["pnn50_pct", "pNN50 (%)"],
+        ["cv_rr", "CV_RR"],
+        ["outlier_rr_ratio", "Outlier RR Ratio"],
+      ],
+    },
+    {
+      title: "Morphology & Quality",
+      items: [
+        ["qrs_width_ms_est", "QRS Width (ms)"],
+        ["mean_beat_correlation", "Beat Corr."],
+        ["sqi_score", "SQI (/100)"],
+        ["b_sqi", "bSQI"],
+        ["k_sqi", "kSQI (Kurtosis)"],
+      ],
+    },
+    {
+      title: "Spectral & oSDFT",
+      items: [
+        ["dominant_freq_hz", "Dominant Freq (Hz)"],
+        ["spectral_centroid_hz", "Centroid (Hz)"],
+        ["spectral_entropy", "Entropy"],
+        ["qrs_band_ratio", "QRS Band Ratio"],
+        ["sdft_innovation_rms", "oSDFT Innov. RMS"],
+      ],
+    },
+    {
+      title: "Noise & Artifact",
+      items: [
+        ["snr_db", "SNR (dB)"],
+        ["baseline_wander_ratio", "Baseline Ratio"],
+        ["powerline_ratio", "Power-Line Ratio"],
+        ["emg_high_freq_ratio", "EMG Ratio"],
+      ],
+    },
+  ];
 
   const beatData = useMemo(
     () =>
@@ -284,6 +341,63 @@ export const QualityMorphologyPanel: React.FC<QualityMorphologyPanelProps> = ({ 
           </div>
         </div>
       )}
+
+      {/* Scientific Feature Extraction Report */}
+      <div className="rounded-xl border border-slate-800/80 bg-obsidian-950/70 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+          <div>
+            <h5 className="text-sm font-semibold text-ivory">
+              Scientific Feature Extraction Report
+            </h5>
+            <p className="text-xs text-steel">
+              22 ML-ready parameters grouped by domain for Python, MATLAB, or classifier pipelines.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyJson}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-obsidian-900 px-2.5 py-1.5 font-mono text-[10.5px] text-ivory transition hover:border-signal-teal/60 hover:text-signal-teal"
+            >
+              {copied ? <Check className="h-3 w-3 text-signal-emerald" /> : <Copy className="h-3 w-3" />}
+              {copied ? "Copied!" : "Copy JSON"}
+            </button>
+            <a
+              href={api.reportUrl(analysis.id, "features_csv")}
+              download
+              className="inline-flex items-center gap-1.5 rounded-lg border border-signal-teal/40 bg-signal-teal/10 px-2.5 py-1.5 font-mono text-[10.5px] text-signal-teal transition hover:bg-signal-teal/20"
+            >
+              <Download className="h-3 w-3" />
+              Features CSV
+            </a>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {featureGroups.map((grp) => (
+            <div key={grp.title} className="rounded-lg border border-slate-800/70 bg-obsidian-900/50 p-3">
+              <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-signal-teal">
+                {grp.title}
+              </p>
+              <dl className="space-y-1.5 text-[11px]">
+                {grp.items.map(([key, label]) => (
+                  <div key={key} className="flex items-center justify-between gap-2">
+                    <dt className="text-steel">{label}</dt>
+                    <dd className="font-mono font-medium text-ivory">
+                      {analysis.features[key] !== undefined
+                        ? Number(analysis.features[key]).toFixed(
+                            Math.abs(analysis.features[key]) < 0.01 && analysis.features[key] !== 0
+                              ? 4
+                              : 2
+                          )
+                        : "—"}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };

@@ -14,6 +14,7 @@ from .layer2_ecg.hrv import analyze_hr_and_rr
 from .layer2_ecg.noise import analyze_noise
 from .layer2_ecg.rpeaks import detect_r_peaks
 from .layer2_ecg.sqi import assess_signal_quality
+from .layer2_ecg.validation import validate_rpeaks
 from .layer3_screening.classifier import screen_ecg_patterns
 from .layer3_screening.lpc_stress import estimate_lpc_stress_features
 from ..config import settings
@@ -56,6 +57,8 @@ def run_ecg_analysis(
     powerline_freq: float | None = None,
     auto_detect_powerline: bool = True,
     max_preview_points: int | None = None,
+    reference_rpeaks: list[int] | None = None,
+    dataset_source: str | None = None,
 ) -> dict[str, Any]:
     """Execute the full BioSignal AI proposed architecture on one ECG recording."""
     raw = np.asarray(signal, dtype=np.float64)
@@ -119,6 +122,26 @@ def run_ecg_analysis(
     screening = screen_ecg_patterns(hrv=hrv, rpeaks=rpeaks, sqi=sqi)
     lpc_stress = estimate_lpc_stress_features(cleaned_ecg=filt.cleaned, hrv=hrv, sqi=sqi)
 
+    # 9. Optional AAMI EC57 validation against reference annotations (e.g., MIT-BIH)
+    rpeak_validation = (
+        validate_rpeaks(rpeaks.r_peaks, reference_rpeaks, fs=fs, tolerance_ms=150.0).to_dict()
+        if reference_rpeaks is not None and len(reference_rpeaks) > 0
+        else None
+    )
+    sec_idx = rpeaks.secondary_peaks
+    sec_times = [round(float(i / fs), 4) for i in sec_idx]
+    sec_amps = [round(float(filt.cleaned[i]), 5) for i in sec_idx]
+    ref_times = (
+        [round(float(i / fs), 4) for i in reference_rpeaks if 0 <= i < len(filt.cleaned)]
+        if reference_rpeaks is not None
+        else None
+    )
+    ref_amps = (
+        [round(float(filt.cleaned[i]), 5) for i in reference_rpeaks if 0 <= i < len(filt.cleaned)]
+        if reference_rpeaks is not None
+        else None
+    )
+
     # Peak-preserving waveform downsampling for API responses / frontend plots
     ds_idx, _ = _downsample(filt.cleaned, preview_cap)
     t_ds = np.round(ds_idx.astype(np.float64) / fs, 5)
@@ -135,6 +158,7 @@ def run_ecg_analysis(
             "duration_s": round(duration_s, 3),
             "nan_interpolated_count": int(nan_interpolated_count),
             "preview_points": int(len(ds_idx)),
+            "dataset_source": dataset_source,
         },
         "preprocessing": {
             "bandpass_low_hz": lo,
@@ -185,6 +209,11 @@ def run_ecg_analysis(
             "indices": [int(i) for i in rpeaks.r_peaks],
             "times_s": [round(float(v), 4) for v in rpeaks.r_peak_times_s],
             "amplitudes": [round(float(v), 5) for v in rpeaks.r_amplitudes],
+            "secondary_times_s": sec_times,
+            "secondary_amplitudes": sec_amps,
+            "reference_times_s": ref_times,
+            "reference_amplitudes": ref_amps,
+            "validation": rpeak_validation,
             "polarity_inverted": rpeaks.polarity_inverted,
             "mean_beat_correlation": rpeaks.mean_beat_correlation,
             "qrs_width_ms_est": rpeaks.qrs_width_ms_est,

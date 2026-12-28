@@ -1,9 +1,10 @@
-"""Downloadable analysis report endpoints (PDF, Markdown, CSV, JSON)."""
+"""Downloadable analysis report endpoints (PDF, Markdown, RR CSV, Features CSV, JSON)."""
 
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Response
 
 from ..core.reports.generator import (
+    render_features_csv,
     render_json_report,
     render_markdown_report,
     render_pdf_report,
@@ -17,7 +18,7 @@ router = APIRouter(tags=["Reports"])
 @router.get("/recordings/{analysis_id}/report")
 def download_report(
     analysis_id: str,
-    fmt: Literal["pdf", "md", "csv", "json"] = "pdf",
+    fmt: Literal["pdf", "md", "csv", "features_csv", "json"] = "pdf",
 ) -> Response:
     record = store.get(analysis_id)
     if record is None:
@@ -44,6 +45,13 @@ def download_report(
             content=text,
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{base_name}_rr.csv"'},
+        )
+    if fmt == "features_csv":
+        text = render_features_csv(record)
+        return Response(
+            content=text,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{base_name}_features.csv"'},
         )
     text = render_json_report(record)
     return Response(

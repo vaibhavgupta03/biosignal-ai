@@ -6,7 +6,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # Ensure matplotlib has a writable config/font cache on serverless platforms
-os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
+if os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+    os.environ.setdefault("MPLCONFIGDIR", "/tmp/matplotlib")
 
 from .api import routes_analysis, routes_health, routes_reports, routes_samples, routes_sdft
 from .config import SAMPLES_DIR, settings

@@ -109,3 +109,27 @@ def test_wfdb_upload_endpoint():
     assert set(out["metadata"]["available_columns"]) == {"MLII", "V5"}
     assert out["screening"]["primary_code"] == "BRADYCARDIA_PATTERN"
     client.delete(f"/api/recordings/{out['id']}")
+
+
+def test_validation_summary_comparison_lab_and_features_csv():
+    val = client.get("/api/validation/summary")
+    assert val.status_code == 200
+    v_data = val.json()
+    assert v_data["aggregate"]["total_records"] >= 3
+    assert v_data["aggregate"]["f1_pct"] >= 90.0
+
+    lab = client.post("/api/sdft/comparison-lab", json={"n_window": 64, "n_samples": 600})
+    assert lab.status_code == 200
+    l_data = lab.json()
+    assert len(l_data["summary_table"]) == 8
+    assert len(l_data["snr_levels_db"]) == 4
+    assert len(l_data["step_indices"]) > 10
+
+    s = client.post("/api/samples/mitbih_100/analyze")
+    assert s.status_code == 200
+    aid = s.json()["id"]
+    assert s.json()["rpeaks"]["validation"]["f1_pct"] >= 95.0
+    feat_csv = client.get(f"/api/recordings/{aid}/report?fmt=features_csv")
+    assert feat_csv.status_code == 200
+    assert "category,feature_name,value" in feat_csv.text
+    client.delete(f"/api/recordings/{aid}")

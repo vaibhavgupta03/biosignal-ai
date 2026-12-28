@@ -4,6 +4,7 @@ import numpy as np
 from fastapi import APIRouter
 
 from ..core.layer1_dsp.benchmark import run_sdft_benchmark
+from ..core.layer1_dsp.comparison_lab import run_comparison_lab
 from ..core.layer1_dsp.sdft import (
     ClassicSDFT,
     DampedSDFT,
@@ -27,6 +28,18 @@ def benchmark_sdft(req: BenchmarkRequest) -> dict:
         n_samples=req.n_samples,
         damping=req.damping,
         sparse_freqs=req.sparse_freqs,
+    )
+    return report.to_dict()
+
+
+@router.post("/comparison-lab")
+def spectral_comparison_lab(req: BenchmarkRequest) -> dict:
+    """Run the 6-dimension FFT vs SDFT vs oSDFT comparison dashboard benchmark."""
+    report = run_comparison_lab(
+        fs=req.fs,
+        n_window=req.n_window,
+        n_samples=req.n_samples,
+        damping=req.damping,
     )
     return report.to_dict()
 

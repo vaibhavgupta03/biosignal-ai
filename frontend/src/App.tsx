@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 import { AnalysisStudio } from "./components/AnalysisStudio";
 import { ArchitectureStrip } from "./components/ArchitectureStrip";
 import { Footer } from "./components/Footer";
@@ -36,6 +37,7 @@ export function App() {
         <ResearcherSection />
       </main>
       <Footer />
+      <SpeedInsights />
     </div>
   );
 }

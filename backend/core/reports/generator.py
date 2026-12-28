@@ -90,6 +90,59 @@ def render_json_report(analysis: dict[str, Any]) -> str:
     return json.dumps(analysis, indent=2)
 
 
+def render_features_csv(analysis: dict[str, Any]) -> str:
+    """Export the full scientific feature-extraction table as a structured CSV."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["category", "feature_name", "value"])
+    meta = analysis["metadata"]
+    writer.writerow(["metadata", "filename", meta["filename"]])
+    writer.writerow(["metadata", "lead_name", meta["lead_name"]])
+    writer.writerow(["metadata", "fs_hz", meta["fs"]])
+    writer.writerow(["metadata", "duration_s", meta["duration_s"]])
+    writer.writerow(["metadata", "dataset_source", meta.get("dataset_source") or "user_or_synthetic"])
+
+    category_map = {
+        "mean_hr_bpm": "hrv_time",
+        "hr_std_bpm": "hrv_time",
+        "mean_rr_ms": "hrv_time",
+        "sdnn_ms": "hrv_time",
+        "rmssd_ms": "hrv_time",
+        "pnn50_pct": "hrv_time",
+        "cv_rr": "hrv_time",
+        "outlier_rr_ratio": "hrv_time",
+        "qrs_width_ms_est": "morphology",
+        "mean_beat_correlation": "morphology",
+        "dominant_freq_hz": "spectral_osdft",
+        "spectral_centroid_hz": "spectral_osdft",
+        "spectral_entropy": "spectral_osdft",
+        "qrs_band_ratio": "spectral_osdft",
+        "sdft_innovation_rms": "spectral_osdft",
+        "baseline_wander_ratio": "noise",
+        "powerline_ratio": "noise",
+        "emg_high_freq_ratio": "noise",
+        "snr_db": "noise",
+        "sqi_score": "quality",
+        "b_sqi": "quality",
+        "k_sqi": "quality",
+    }
+    for k, v in analysis.get("features", {}).items():
+        writer.writerow([category_map.get(k, "feature"), k, v])
+
+    lpc = analysis.get("lpc_stress") or {}
+    if lpc:
+        writer.writerow(["lpc_research", "prediction_error_ratio", lpc.get("prediction_error_ratio")])
+        writer.writerow(["lpc_research", "arousal_index_prototype", lpc.get("stress_index")])
+        for idx, c in enumerate(lpc.get("lpc_coeffs", []), start=1):
+            writer.writerow(["lpc_research", f"lpc_a{idx}", c])
+
+    val = (analysis.get("rpeaks") or {}).get("validation")
+    if val:
+        for k in ("tp", "fp", "fn", "sensitivity_pct", "precision_pct", "f1_pct", "mean_timing_err_ms"):
+            writer.writerow(["rpeak_validation", k, val.get(k)])
+    return buf.getvalue()
+
+
 def _plot_figure_to_buf(fig: plt.Figure) -> io.BytesIO:
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=150, bbox_inches="tight", facecolor="white")

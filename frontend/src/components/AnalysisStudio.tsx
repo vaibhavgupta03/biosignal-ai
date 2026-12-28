@@ -249,15 +249,23 @@ export const AnalysisStudio: React.FC = () => {
             {analysis && (
               <>
                 <span className="ml-1 hidden font-mono text-[11px] text-steel sm:inline">Export:</span>
-                {(["pdf", "md", "csv", "json"] as const).map((fmt) => (
+                {(
+                  [
+                    { fmt: "pdf", label: "PDF" },
+                    { fmt: "md", label: "MD" },
+                    { fmt: "csv", label: "RR CSV" },
+                    { fmt: "features_csv", label: "Features" },
+                    { fmt: "json", label: "JSON" },
+                  ] as const
+                ).map((item) => (
                   <a
-                    key={fmt}
-                    href={api.reportUrl(analysis.id, fmt)}
+                    key={item.fmt}
+                    href={api.reportUrl(analysis.id, item.fmt)}
                     download
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-obsidian-900 px-3 py-1.5 font-mono text-[11px] uppercase text-ivory transition hover:border-signal-teal/60 hover:text-signal-teal"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-obsidian-900 px-2.5 py-1.5 font-mono text-[10.5px] uppercase text-ivory transition hover:border-signal-teal/60 hover:text-signal-teal"
                   >
                     <Download className="h-3 w-3" />
-                    {fmt}
+                    {item.label}
                   </a>
                 ))}
               </>
@@ -444,34 +452,76 @@ export const AnalysisStudio: React.FC = () => {
               </div>
             </div>
 
-            {/* Built-in Sample Scenarios */}
+            {/* Built-in Real MIT-BIH & Synthetic Sample Scenarios */}
             <div className="glass-subtle rounded-2xl p-4">
               <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ivory">
                 <Sparkles className="h-3.5 w-3.5 text-signal-teal" />
-                Sample ECG Library
+                ECG Dataset Library
               </h3>
-              <div className="mt-3 space-y-2">
-                {samples.map((sc) => {
-                  const isActive = analysis?.metadata.sample_scenario === sc.id;
-                  return (
-                    <button
-                      key={sc.id}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => runSample(sc.id, sc.title)}
-                      className={`w-full rounded-xl border p-2.5 text-left transition ${
-                        isActive
-                          ? "border-signal-teal/60 bg-signal-teal/12"
-                          : "border-slate-800/80 bg-obsidian-950/55 hover:border-slate-700 hover:bg-obsidian-900"
-                      }`}
-                    >
-                      <p className="text-xs font-medium text-ivory">{sc.title}</p>
-                      <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-steel">
-                        {sc.description}
-                      </p>
-                    </button>
-                  );
-                })}
+
+              {samples.some((s) => s.is_real_dataset) && (
+                <div className="mt-3 space-y-2">
+                  <p className="font-mono text-[9.5px] uppercase tracking-wider text-signal-emerald">
+                    ● Real Clinical ECG (MIT-BIH)
+                  </p>
+                  {samples
+                    .filter((s) => s.is_real_dataset)
+                    .map((sc) => {
+                      const isActive = analysis?.metadata.sample_scenario === sc.id;
+                      return (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          disabled={loading}
+                          onClick={() => runSample(sc.id, sc.title)}
+                          className={`w-full rounded-xl border p-2.5 text-left transition ${
+                            isActive
+                              ? "border-signal-emerald/60 bg-signal-emerald/12"
+                              : "border-signal-emerald/25 bg-obsidian-950/60 hover:border-signal-emerald/55 hover:bg-obsidian-900"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-1.5">
+                            <p className="text-xs font-medium text-ivory">{sc.title}</p>
+                            <span className="shrink-0 rounded bg-signal-emerald/15 px-1.5 py-0.5 font-mono text-[9px] text-signal-emerald">
+                              REAL
+                            </span>
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-steel">
+                            {sc.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+
+              <div className="mt-4 space-y-2">
+                <p className="font-mono text-[9.5px] uppercase tracking-wider text-steel">
+                  Synthetic Scenarios
+                </p>
+                {samples
+                  .filter((s) => !s.is_real_dataset)
+                  .map((sc) => {
+                    const isActive = analysis?.metadata.sample_scenario === sc.id;
+                    return (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => runSample(sc.id, sc.title)}
+                        className={`w-full rounded-xl border p-2.5 text-left transition ${
+                          isActive
+                            ? "border-signal-teal/60 bg-signal-teal/12"
+                            : "border-slate-800/80 bg-obsidian-950/55 hover:border-slate-700 hover:bg-obsidian-900"
+                        }`}
+                      >
+                        <p className="text-xs font-medium text-ivory">{sc.title}</p>
+                        <p className="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-steel">
+                          {sc.description}
+                        </p>
+                      </button>
+                    );
+                  })}
                 {samples.length === 0 && (
                   <p className="text-[11px] text-steel/70">Waiting for backend samples…</p>
                 )}
@@ -547,6 +597,11 @@ export const AnalysisStudio: React.FC = () => {
                         <span className="font-mono text-[11px] text-steel">
                           {analysis.metadata.filename}
                         </span>
+                        {analysis.metadata.source_format === "mitbih" && (
+                          <span className="rounded border border-signal-emerald/40 bg-signal-emerald/15 px-1.5 py-0.5 font-mono text-[10px] text-signal-emerald">
+                            MIT-BIH Real ECG
+                          </span>
+                        )}
                         <span className="text-slate-700">•</span>
                         <span className="font-mono text-[11px] text-steel">
                           {analysis.metadata.fs} Hz · {analysis.metadata.duration_s.toFixed(1)} s ·{" "}

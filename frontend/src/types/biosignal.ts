@@ -12,6 +12,8 @@ export interface SampleInfo {
   fs: number;
   duration_s: number;
   expected_pattern: string;
+  is_real_dataset?: boolean;
+  dataset_source?: string | null;
 }
 
 export interface AnalysisSummary {
@@ -51,8 +53,9 @@ export interface ECGAnalysis {
     available_columns?: string[];
     sample_scenario?: string;
     expected_pattern?: string;
-    source_format?: "csv" | "wfdb" | "sample";
+    source_format?: "csv" | "wfdb" | "sample" | "mitbih";
     can_reprocess?: boolean;
+    dataset_source?: string | null;
   };
   preprocessing: {
     bandpass_low_hz: number;
@@ -103,6 +106,22 @@ export interface ECGAnalysis {
     indices: number[];
     times_s: number[];
     amplitudes: number[];
+    secondary_times_s?: number[];
+    secondary_amplitudes?: number[];
+    reference_times_s?: number[] | null;
+    reference_amplitudes?: number[] | null;
+    validation?: {
+      tp: number;
+      fp: number;
+      fn: number;
+      sensitivity_pct: number;
+      precision_pct: number;
+      f1_pct: number;
+      mean_timing_err_ms: number | null;
+      tolerance_ms: number;
+      reference_beat_count: number;
+      detected_beat_count: number;
+    } | null;
     polarity_inverted: boolean;
     mean_beat_correlation: number;
     qrs_width_ms_est: number;
@@ -259,5 +278,85 @@ export interface ComparisonResponse {
     snr_db: number | null;
     dominant_freq_hz: number | null;
     stress_index: number | null;
+  };
+}
+
+export interface ComparisonLabRow {
+  name: string;
+  family: string;
+  bins_per_sample: number;
+  real_mults_formula: string;
+  real_adds_formula: string;
+  delay_line_words: string;
+  comb_filter_required: boolean;
+  freq_err_hz: number;
+  mag_rmse: number;
+  mag_err_pct: number;
+  phase_err_deg: number;
+  latency_us: number;
+  throughput_ksps: number;
+  f32_drift_end: number | null;
+  notes: string;
+}
+
+export interface ComparisonLabReport {
+  fs: number;
+  n_window: number;
+  n_samples: number;
+  damping: number;
+  test_freq_hz: number;
+  step_from_hz: number;
+  step_to_hz: number;
+  summary_table: ComparisonLabRow[];
+  step_indices: number[];
+  step_classic_err: number[];
+  step_damped_err: number[];
+  step_osdft_err: number[];
+  step_osdft_hs_err: number[];
+  snr_levels_db: number[];
+  noise_fft: number[];
+  noise_classic: number[];
+  noise_damped: number[];
+  noise_osdft_hs: number[];
+  cost_n_values: number[];
+  cost_fft_ops: number[];
+  cost_sdft_ops: number[];
+  cost_osdft_full_ops: number[];
+  cost_osdft_hs_ops: number[];
+}
+
+export interface ValidationRecordSummary {
+  id: string;
+  title: string;
+  lead: string;
+  duration_s: number;
+  hr_bpm: number | null;
+  sqi_score: number;
+  sqi_grade: string;
+  screening: string;
+  tp: number;
+  fp: number;
+  fn: number;
+  sensitivity_pct: number;
+  precision_pct: number;
+  f1_pct: number;
+  mean_timing_err_ms: number | null;
+  tolerance_ms: number;
+  reference_beat_count: number;
+  detected_beat_count: number;
+}
+
+export interface ValidationSummaryResponse {
+  dataset: string;
+  tolerance_ms: number;
+  records: ValidationRecordSummary[];
+  aggregate: {
+    total_records: number;
+    tp: number;
+    fp: number;
+    fn: number;
+    sensitivity_pct: number;
+    precision_pct: number;
+    f1_pct: number;
   };
 }

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "mitbih_100",
+    "record": "100",
+    "lead": "MLII",
+    "fs": 360.0,
+    "duration_s": 20.0,
+    "n_beats": 25,
+    "title": "MIT-BIH #100 \u2014 Normal Sinus (Real ECG)",
+    "source": "MIT-BIH Arrhythmia Database (PhysioNet)"
+  },
+  {
+    "id": "mitbih_208",
+    "record": "208",
+    "lead": "MLII",
+    "fs": 360.0,
+    "duration_s": 20.0,
+    "n_beats": 34,
+    "title": "MIT-BIH #208 \u2014 Ventricular / PVC (Real ECG)",
+    "source": "MIT-BIH Arrhythmia Database (PhysioNet)"
+  },
+  {
+    "id": "mitbih_201",
+    "record": "201",
+    "lead": "MLII",
+    "fs": 360.0,
+    "duration_s": 20.0,
+    "n_beats": 29,
+    "title": "MIT-BIH #201 \u2014 Irregular Rhythm (Real ECG)",
+    "source": "MIT-BIH Arrhythmia Database (PhysioNet)"
+  }
+]

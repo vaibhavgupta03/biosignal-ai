@@ -2,12 +2,14 @@ import type {
   AnalysisSummary,
   BenchmarkReport,
   BenchmarkRequest,
+  ComparisonLabReport,
   ComparisonResponse,
   ECGAnalysis,
   HealthResponse,
   ReprocessOptions,
   SampleInfo,
   UploadOptions,
+  ValidationSummaryResponse,
 } from "../types/biosignal";
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || "";
@@ -122,7 +124,21 @@ export const api = {
     return handleJson<BenchmarkReport>(res);
   },
 
-  reportUrl(id: string, fmt: "pdf" | "md" | "csv" | "json"): string {
+  async runComparisonLab(req: BenchmarkRequest): Promise<ComparisonLabReport> {
+    const res = await fetch(`${API_BASE}/api/sdft/comparison-lab`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    });
+    return handleJson<ComparisonLabReport>(res);
+  },
+
+  async getValidationSummary(): Promise<ValidationSummaryResponse> {
+    const res = await fetch(`${API_BASE}/api/validation/summary`);
+    return handleJson<ValidationSummaryResponse>(res);
+  },
+
+  reportUrl(id: string, fmt: "pdf" | "md" | "csv" | "features_csv" | "json"): string {
     return `${API_BASE}/api/recordings/${encodeURIComponent(id)}/report?fmt=${fmt}`;
   },
 };

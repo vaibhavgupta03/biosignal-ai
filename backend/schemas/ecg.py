@@ -33,6 +33,8 @@ class SampleInfo(BaseModel):
     fs: float
     duration_s: float
     expected_pattern: str
+    is_real_dataset: bool = False
+    dataset_source: str | None = None
 
 
 class BenchmarkRequest(BaseModel):

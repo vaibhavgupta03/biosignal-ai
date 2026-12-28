@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Loader2, SlidersHorizontal } from "lucide-react";
+import { CheckCircle2, Loader2, SlidersHorizontal } from "lucide-react";
 import {
   CartesianGrid,
   ComposedChart,
@@ -36,7 +36,10 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
   const [offset, setOffset] = useState<number>(0);
   const [showRaw, setShowRaw] = useState<boolean>(true);
   const [showBaseline, setShowBaseline] = useState<boolean>(false);
+  const [showQrsBand, setShowQrsBand] = useState<boolean>(false);
   const [showPeaks, setShowPeaks] = useState<boolean>(true);
+  const [showSecondary, setShowSecondary] = useState<boolean>(false);
+  const [showReference, setShowReference] = useState<boolean>(true);
 
   // Live filter tuner state synced to current analysis
   const [tunerLow, setTunerLow] = useState<number>(preprocessing.bandpass_low_hz);
@@ -61,6 +64,8 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
 
   const clampedOffset = Math.max(0, Math.min(offset, Math.max(0, maxDur - span)));
   const endSec = clampedOffset + span;
+  const hasRef = Boolean(rpeaks.reference_times_s && rpeaks.reference_times_s.length > 0);
+  const hasSec = Boolean(rpeaks.secondary_times_s && rpeaks.secondary_times_s.length > 0);
 
   const data = useMemo(() => {
     const pts: {
@@ -68,37 +73,50 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
       raw: number;
       cleaned: number;
       baseline: number;
+      qrsBand: number;
       rpeak: number | null;
+      secPeak: number | null;
+      refPeak: number | null;
     }[] = [];
 
-    const rpTimes = rpeaks.times_s;
-    const rpAmps = rpeaks.amplitudes;
     const stepTol = Math.max(0.02, span / 180);
 
-    const visiblePeaks: { t: number; v: number; used: boolean }[] = [];
-    for (let i = 0; i < rpTimes.length; i++) {
-      if (rpTimes[i] >= clampedOffset && rpTimes[i] <= endSec) {
-        visiblePeaks.push({ t: rpTimes[i], v: rpAmps[i], used: false });
+    const visibleFor = (times: number[] = [], amps: number[] = []) => {
+      const out: { t: number; v: number; used: boolean }[] = [];
+      for (let i = 0; i < times.length; i++) {
+        if (times[i] >= clampedOffset && times[i] <= endSec) {
+          out.push({ t: times[i], v: amps[i], used: false });
+        }
       }
-    }
+      return out;
+    };
+
+    const matchPeak = (list: { t: number; v: number; used: boolean }[], t: number) => {
+      for (const pk of list) {
+        if (!pk.used && Math.abs(t - pk.t) <= stepTol) {
+          pk.used = true;
+          return pk.v;
+        }
+      }
+      return null;
+    };
+
+    const priList = visibleFor(rpeaks.times_s, rpeaks.amplitudes);
+    const secList = visibleFor(rpeaks.secondary_times_s, rpeaks.secondary_amplitudes);
+    const refList = visibleFor(rpeaks.reference_times_s ?? [], rpeaks.reference_amplitudes ?? []);
 
     for (let i = 0; i < waveforms.time_s.length; i++) {
       const t = waveforms.time_s[i];
       if (t < clampedOffset || t > endSec) continue;
-      let peakVal: number | null = null;
-      for (const pk of visiblePeaks) {
-        if (!pk.used && Math.abs(t - pk.t) <= stepTol) {
-          peakVal = pk.v;
-          pk.used = true;
-          break;
-        }
-      }
       pts.push({
         t: Number(t.toFixed(3)),
         raw: waveforms.raw[i],
         cleaned: waveforms.cleaned[i],
         baseline: waveforms.baseline[i],
-        rpeak: peakVal,
+        qrsBand: waveforms.qrs_band[i],
+        rpeak: matchPeak(priList, t),
+        secPeak: matchPeak(secList, t),
+        refPeak: matchPeak(refList, t),
       });
     }
     return pts;
@@ -106,6 +124,7 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
 
   const leads = metadata.available_columns ?? [metadata.lead_name];
   const canTune = Boolean(onReprocess && metadata.can_reprocess !== false);
+  const val = rpeaks.validation;
 
   const applyTuner = async () => {
     if (!onReprocess) return;
@@ -119,11 +138,34 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Ground-truth R-peak validation banner on MIT-BIH records */}
+      {val && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-signal-emerald/35 bg-signal-emerald/10 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 font-medium text-signal-emerald">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>
+              Validated vs Cardiologist Annotations (AAMI ±{val.tolerance_ms} ms)
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-ivory">
+            <span>TP: <strong>{val.tp}</strong></span>
+            <span>FP: <strong>{val.fp}</strong></span>
+            <span>FN: <strong>{val.fn}</strong></span>
+            <span className="text-signal-emerald">Sens: <strong>{val.sensitivity_pct}%</strong></span>
+            <span className="text-signal-teal">Prec: <strong>{val.precision_pct}%</strong></span>
+            <span className="text-signal-cyan">F1: <strong>{val.f1_pct}%</strong></span>
+            {val.mean_timing_err_ms !== null && (
+              <span>Avg Err: <strong>{val.mean_timing_err_ms} ms</strong></span>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-sm font-semibold text-ivory">
-              ECG Waveform &amp; Detected R-Peaks
+              ECG Waveform &amp; R-Peak Inspection
             </h4>
             {focusTimeSec !== null && focusTimeSec !== undefined && (
               <button
@@ -143,17 +185,24 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           {[
-            { label: "Raw ECG", active: showRaw, toggle: () => setShowRaw((v) => !v), dot: "bg-slate-400" },
+            { label: "Raw", active: showRaw, toggle: () => setShowRaw((v) => !v), dot: "bg-slate-400" },
             { label: "Baseline", active: showBaseline, toggle: () => setShowBaseline((v) => !v), dot: "bg-signal-amber" },
+            { label: "QRS 5–15Hz", active: showQrsBand, toggle: () => setShowQrsBand((v) => !v), dot: "bg-signal-violet" },
             { label: "R-Peaks", active: showPeaks, toggle: () => setShowPeaks((v) => !v), dot: "bg-signal-rose" },
+            ...(hasSec
+              ? [{ label: "2nd Det.", active: showSecondary, toggle: () => setShowSecondary((v) => !v), dot: "bg-signal-cyan" }]
+              : []),
+            ...(hasRef
+              ? [{ label: "Ref. Beats", active: showReference, toggle: () => setShowReference((v) => !v), dot: "bg-signal-emerald" }]
+              : []),
           ].map((btn) => (
             <button
               key={btn.label}
               type="button"
               onClick={btn.toggle}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 transition ${
                 btn.active
                   ? "border-slate-600 bg-obsidian-800 text-ivory"
                   : "border-slate-800 bg-obsidian-950/60 text-steel/60 hover:text-steel"
@@ -247,7 +296,7 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
         </div>
       )}
 
-      <div className="h-[300px] sm:h-[320px] w-full rounded-xl border border-slate-800/80 bg-obsidian-950/75 p-2 sm:p-3">
+      <div className="h-[300px] sm:h-[330px] w-full rounded-xl border border-slate-800/80 bg-obsidian-950/75 p-2 sm:p-3">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
             <CartesianGrid strokeDasharray="3 4" stroke="var(--chart-grid)" />
@@ -280,10 +329,10 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
                 dataKey="raw"
                 name="Raw ECG"
                 stroke="#64748B"
-                strokeWidth={1.15}
+                strokeWidth={1.1}
                 dot={false}
                 isAnimationActive={false}
-                strokeOpacity={0.65}
+                strokeOpacity={0.55}
               />
             )}
             {showBaseline && (
@@ -298,19 +347,47 @@ export const WaveformChart: React.FC<WaveformChartProps> = ({
                 isAnimationActive={false}
               />
             )}
+            {showQrsBand && (
+              <Line
+                type="monotone"
+                dataKey="qrsBand"
+                name="QRS Band (5–15 Hz)"
+                stroke="rgb(var(--c-violet))"
+                strokeWidth={1.3}
+                dot={false}
+                isAnimationActive={false}
+                strokeOpacity={0.8}
+              />
+            )}
             <Line
               type="monotone"
               dataKey="cleaned"
               name="Filtered ECG"
               stroke="rgb(var(--c-teal))"
-              strokeWidth={1.8}
+              strokeWidth={1.85}
               dot={false}
               isAnimationActive={false}
             />
+            {showReference && hasRef && (
+              <Scatter
+                dataKey="refPeak"
+                name="Reference Beat (MIT-BIH)"
+                fill="rgb(var(--c-emerald))"
+                isAnimationActive={false}
+              />
+            )}
+            {showSecondary && hasSec && (
+              <Scatter
+                dataKey="secPeak"
+                name="Secondary Detector"
+                fill="rgb(var(--c-cyan))"
+                isAnimationActive={false}
+              />
+            )}
             {showPeaks && (
               <Scatter
                 dataKey="rpeak"
-                name="R-Peak"
+                name="Pan-Tompkins R-Peak"
                 fill="rgb(var(--c-rose))"
                 isAnimationActive={false}
               />
