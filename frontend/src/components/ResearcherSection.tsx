@@ -112,10 +112,14 @@ export const ResearcherSection: React.FC = () => {
                 href={IITR_ISP_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-steel transition hover:text-signal-teal"
+                className="inline-flex items-center gap-1.5 font-mono text-[10.5px] leading-snug text-steel transition hover:text-signal-teal"
               >
-                Instrumentation &amp; Signal Processing · IIT Roorkee
-                <ExternalLink className="h-3 w-3" />
+                <span>
+                  Advanced Instrumentation &amp; Artificial Intelligence{" "}
+                  <span className="opacity-80">(previously Instrumentation &amp; Signal Processing)</span>{" "}
+                  · IIT Roorkee
+                </span>
+                <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
             </div>
 
